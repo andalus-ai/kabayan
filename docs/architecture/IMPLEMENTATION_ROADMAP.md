@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-Status: M0 planning baseline  
+Status: M1 foundation in progress  
 Owner: Kabayan
 
 This roadmap defines outcomes and evidence gates. Candidate module names do not require creating modules before implementation needs them.
@@ -25,22 +25,28 @@ Exit: diagrams and docs reviewed, no duplicate runtime/transport, gaps explicit,
 
 ## M1 — Agent foundation
 
+**Current status (2026-11-30):** The Java 25/Maven core artifact and CI verification are in place. Owner/personal-space scope types, Kabayan session IDs, namespaced Runtime resource references and an owner-scoped session-mapping port have focused tests. This increment adds the provider-neutral authenticated-principal value and personal-space scope-resolution port. Deployment direction is recorded in ADR 0002: keep the core neutral, support local-first and hosted profiles through adapters, and target PostgreSQL first for shared/server persistence. No production authentication provider, scope-resolver implementation, durable persistence adapter, HTTP API or remote Runtime client exists yet. A provider-scoped `AgentRunId` → Runtime `EXECUTION` reference is now represented by a small typed value object with focused validation tests; this is an identifier contract, not a transport client.
+
+See [ADR 0001 — Java/Maven core bootstrap](decisions/0001-java-maven-core-bootstrap.md) and [ADR 0002 — Deployment modes and trusted identity boundary](decisions/0002-deployment-and-trusted-identity-boundary.md).
+
 Work packages:
-1. Inspect actual build system, Java/runtime baseline, dependencies and CI; establish smallest working service layout and health/readiness.
-2. Resolve owner/personal-space scope at trusted edge; propagate typed context; reject caller identity spoofing.
-3. Implement Kabayan conversation/session IDs and durable explicit mappings to external Runtime session refs.
-4. Implement a narrow typed client over verified operations; keep REST/SSE and gRPC bindings behind facade where required; no speculative APIs or independent ARIP fork.
+
+1. [x] Inspect actual build system, Java/runtime baseline, dependencies and CI; establish the smallest working core artifact and verification workflow. A deployable service and health/readiness endpoints remain future work.
+2. [x] Define the trusted identity boundary: stable issuer/subject principal identity and a port that resolves it to an authorized owner/personal-space scope. [ ] Implement a real authentication adapter and scope resolver; reject caller identity spoofing with integration tests.
+3. [x] Define Kabayan conversation/session IDs and an owner-scoped mapping port to external Runtime session refs. [ ] Add durable repository implementations and migration/concurrency tests.
+4. [x] Define the provider-scoped `AgentRunId` → Runtime `EXECUTION` mapping for the audited `RuntimeAgentClient` implementation. [ ] Implement a narrow typed invocation client over verified operations; keep REST/SSE and gRPC bindings behind a facade where required; no speculative APIs or independent ARIP fork.
 5. Preserve distinct run/execution/attempt IDs; define progress, terminal/error, timeout, cancellation and disconnect behavior.
-6. Provide minimal headless conversation API and thin client; show activity, errors, approvals and cancellation state.
+6. Provide a minimal headless conversation API and thin client; show activity, errors, approvals and cancellation state.
 
 Acceptance:
+
 - Authenticated owner can start/continue conversation.
 - Session mapping survives restart and external ID kinds remain distinct.
 - Request reaches a verified invocation surface.
 - Progress/result/error/timeout semantics are typed and tested.
 - Cancellation is observable and not falsely reported complete.
 - Owner isolation, spoofing and unauthorized-resource tests pass.
-- No new Runtime endpoint/protocol without separate evidence-backed decision.
+- No new Runtime endpoint/protocol without a separate evidence-backed decision.
 
 ## M2 — Personal memory
 
@@ -72,8 +78,8 @@ Candidate work: multimodal context with provenance/consent; cross-project synthe
 
 ## Parallelism and critical path
 
-- M1 identity/session foundation and M2 memory schema design can proceed in parallel once owner identity invariants are agreed.
-- M2 persistence depends on owner scope and reviewed storage choice.
+- M1 identity/session foundation and M2 memory schema design can proceed in parallel now that owner identity invariants are explicit.
+- M2 persistence depends on owner scope and a reviewed storage choice.
 - M3 scheduler groundwork can be prototyped during M2; production actions depend on durable jobs and approval.
 - M4 read-only ingestion can proceed after grant/secret design; writes depend on approval.
 - M5 UI can evolve alongside backend using versioned contracts and mocks; it cannot define domain semantics.
