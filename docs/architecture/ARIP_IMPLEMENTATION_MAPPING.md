@@ -187,7 +187,7 @@ Inspected additional Runtime source on 2026-11-26:
 - `api/andalus-api-rest/src/main/java/tech/kayys/andalus/api/rest/AgentRunRequestMapper.java`
 - `api/andalus-api-rest/src/main/java/tech/kayys/andalus/api/rest/AgentRunResponseMapper.java`
 - `api/andalus-api-rest/src/main/java/tech/kayys/andalus/agent/core/core/AgentClient.java`
-- `runtime/andalus-runtime/src/main/java/tech/kayys/andalus/runtime/quarkus/AgentClientProducer.java`
+- `api/andalus-api-rest/src/main/java/tech/kayys/andalus/agent/core/core/RuntimeAgentClient.java`
 - `runtime/andalus-sandbox/src/main/java/tech/kayys/andalus/operator/runtime/execution/DefaultExecutionOperatorService.java`
 - `runtime/andalus-sandbox/src/main/java/tech/kayys/andalus/operator/runtime/session/DefaultSessionOperatorService.java`
 - `runtime/andalus-sandbox/src/main/java/tech/kayys/andalus/operator/authorization/DefaultOperatorAuthorizationPolicy.java`
@@ -206,13 +206,13 @@ The REST flow is verified only to this extent:
 4. The exposed `AgentClient` interface returns `Uni<AgentResponse>`.
 5. `AgentRunResponseMapper` serializes `response.runId()` and `response.requestId()` in the HTTP response.
 
-This proves that the HTTP response has a `runId`; it does **not** prove that this value is the same identifier stored in `ExecutionInfo.executionId`, or that it is accepted by the operator cancellation endpoint. The inspected `AgentClient` interface does not expose an execution handle, cancellation token, or a typed mapping to `executionId`. No end-to-end trace from the returned run ID to operator execution registration was established. Keep `RunId` and `ExecutionId` separate in Kabayan and do not wire cancel to a guessed conversion.
+The follow-up source trace resolves the mapping: `RuntimeAgentClient.execute(request, caller, agentId)` calls `AgentExecutionService.create(...)`, invokes `execution.execute()`, then calls `toTransportResponse(request, execution.id(), response)`. `toTransportResponse` assigns that value to `AgentResponse.runId`; `AgentExecutionService.create` creates an `ExecutionIdentity` and supplies `identity.executionId()` as the `DefaultAgentExecution` ID. Therefore, for this production implementation, `runId` is exactly the Runtime execution ID used by the operator execution service. The `RuntimeAgentClientTest` asserts the response run ID equals the fake execution's ID (`execution-123`). Kabayan may use a validated `RunId` → `ExecutionId` adapter for this implementation, but should retain distinct types in its own domain so a different `AgentClient` implementation cannot silently change the contract.
 
 The invocation request's `sessionId` is passed into `AgentRequest`; this is not proof that it refers to the same object managed by the operator session service or the gRPC project-session service. Keep the three concepts distinct until an implementation-level mapping is found.
 
 ### 8.2 Streaming is SSE framing, not verified token streaming
 
-The inspected stream endpoint calls `AgentClient.execute(...)`, whose declared return type is `Uni<AgentResponse>`, then transforms that single response through `AgentRunResponseMapper.streamData`. The mapper formats one `data: ...\\n\\n` frame containing the completed response answer. A failure is mapped to one `event: error` frame.
+The inspected stream endpoint calls `AgentClient.execute(...)`, whose declared return type is `Uni<AgentResponse>`, then transforms that single response through `AgentRunResponseMapper.streamData`. The mapper formats one `data: ...\\n\\n` frame containing the completed response answer. A failure is mapped to one `event: error` frame. The concrete `RuntimeAgentClient` attaches Mutiny `onCancellation().invoke(execution::cancel)` to the completion `Uni`; `DefaultAgentExecution.cancel()` transitions the execution state to `CANCELLED` and signals its cooperative cancellation token. This verifies cancellation propagation at the client/subscription boundary in source, but the inspected tests do not prove that a real HTTP client disconnect cancels the JAX-RS SSE subscription all the way through to the execution.
 
 The mapper tests assert these exact single-frame strings. The inspected API therefore verifies an SSE-formatted response, but not incremental token/chunk delivery, event IDs, replay, heartbeat, resumability or a multi-event terminal protocol. The client disconnect/cancellation propagation path was not verified. Kabayan should expose this initially as an asynchronous request with an SSE-wrapped final response, not promise a live streaming transcript. A true streaming contract needs a separate source trace and conformance test.
 
@@ -249,13 +249,13 @@ Kabayan's adapter must fail closed before network invocation unless it has an au
 
 | Concern | Verified result | Kabayan decision |
 |---|---|---|
-| Agent result identity | Response contains `runId` and `requestId`; no verified mapping to `executionId` | Keep distinct ID value types; defer operator cancellation wiring until correlation is traced |
+| Agent result identity | `RuntimeAgentClient` maps `execution.id()` directly to `AgentResponse.runId` | Map validated `RunId` to Runtime `ExecutionId` in the adapter; retain distinct Kabayan types |
 | Session identity | Request forwards `sessionId`; project/operator lifecycle remains separate | Own conversation ID in Kabayan and store explicit external mappings |
-| SSE | One final answer frame or one error frame through the inspected `Uni<AgentResponse>` path | Do not call this token streaming; use a typed final-result contract initially |
+| SSE/cancellation | One final answer frame or one error frame; `Uni` cancellation invokes `execution.cancel()` in `RuntimeAgentClient` | Treat as final-result SSE; test actual HTTP disconnect propagation before promising reliable remote cancellation |
 | Operator authorization | Explicit permission plus tenant match; default deny | Use operator APIs only, fail closed, add owner-level isolation for Kabayan |
 | Same-tenant users | Service predicates do not compare user IDs | Treat as unresolved privacy boundary; require owner checks before personal-agent controls |
 | General execution resource | No resource-level identity/authorization visible in inspected source | Do not expose these endpoints remotely |
-| Anonymous agent request | Mapper can default missing tenant to `default` | Kabayan rejects anonymous invocation and never accepts default tenant fallback |
+| Anonymous agent request | REST builds an anonymous caller context; runtime request tenant comes from caller, not mapper fallback; concrete resolver is not present in the audited source tree | Kabayan rejects anonymous invocation; verify the configured resolver and authentication in the deployment |
 
 ### 8.7 Remaining M1 work
 
@@ -265,3 +265,67 @@ Kabayan's adapter must fail closed before network invocation unless it has an au
 4. Decide how user/owner-level isolation is enforced for operator session/execution operations in a single tenant.
 5. Add integration tests proving anonymous rejection, forged identity rejection, cross-tenant denial, same-tenant cross-user denial, and cancellation against the exact invocation handle.
 6. Only after those are resolved, implement Kabayan's typed client adapter. No Andalus source changes are proposed in this M1 documentation step.
+
+
+## 9. Follow-up source trace — execution ID and cancellation
+
+Inspected additional Runtime source and tests on 2026-11-30:
+
+- `api/andalus-api-rest/src/main/java/tech/kayys/andalus/agent/core/core/RuntimeAgentClient.java`
+- `api/andalus-api-rest/src/main/java/tech/kayys/andalus/agent/core/core/AgentDefinitionResolver.java`
+- `api/andalus-api-rest/src/test/java/tech/kayys/andalus/agent/core/core/RuntimeAgentClientTest.java`
+- `modules/andalus-hermes/src/test/java/tech/kayys/andalus/agent/api/AgentResourceTest.java`
+- `runtime/andalus-runtime-core/src/main/java/tech/kayys/andalus/execution/AgentExecutionService.java`
+- `runtime/andalus-runtime-core/src/main/java/tech/kayys/andalus/execution/ExecutionIdentity.java`
+- `runtime/andalus-runtime-core/src/main/java/tech/kayys/andalus/execution/DefaultAgentExecution.java`
+- `runtime/andalus-runtime-core/src/test/java/tech/kayys/andalus/execution/AgentExecutionServiceToolContextTest.java`
+
+### 9.1 Authoritative run ID mapping
+
+The concrete flow is now verified:
+
+1. `AgentResource` calls the three-argument `AgentClient.execute(request, caller, agentId)` overload.
+2. The CDI `RuntimeAgentClient` requires a non-null request, trusted caller and explicit agent ID.
+3. It resolves the logical agent through `AgentDefinitionResolver.resolve(agentId, request, caller)`. Missing resolver configuration fails; an empty result or mismatched resolved ID is returned as not-found.
+4. It converts the request using `caller.tenantId()` and `caller.userId()`, not caller-supplied request identity fields.
+5. `AgentExecutionService.create(..., caller)` creates an `ExecutionIdentity`; its `executionId` is passed into `DefaultAgentExecution` as `id`.
+6. `RuntimeAgentClient` calls `execution.execute()`, then maps `execution.id()` to transport `AgentResponse.runId`.
+
+The unit test `RuntimeAgentClientTest.resolvesAgentForCallerAndPassesTrustedContextIntoExecutionService` asserts that the returned `runId` is the ID returned by the created execution. Therefore the concrete Runtime implementation has a direct `runId == executionId` mapping. This is stronger than merely correlating separate IDs by convention.
+
+**Kabayan decision:** expose a validated mapping helper from the Runtime client adapter to the operator execution ID, while retaining separate domain types (`RunId` and `ExecutionId`) to make the transport-specific equivalence explicit and replaceable. Do not assume all future `AgentClient` implementations use this mapping.
+
+### 9.2 Cancellation propagation
+
+The concrete client attaches `onCancellation().invoke(execution::cancel)` to the `Uni` created from the execution completion stage. `DefaultAgentExecution.cancel()` transitions the state to `CANCELLED` (unless already terminal), signals its cooperative cancellation token, and reconciles transition races against the authoritative state store.
+
+This establishes the in-process propagation chain:
+
+```text
+Mutiny subscription cancellation
+  -> RuntimeAgentClient Uni cancellation callback
+  -> AgentExecution.cancel()
+  -> DefaultAgentExecution cancellation state transition
+  -> cooperative CancellationToken signal
+```
+
+The source trace does **not** establish that a remote HTTP disconnect reliably cancels the JAX-RS SSE subscription. The resource returns a `Multi` derived from a `Uni`; a transport-level integration test is still needed to prove disconnect-to-execution cancellation. Also, the operator cancellation API remains a separate control path and must be used only with its permission/ownership checks.
+
+### 9.3 Trusted identity and agent resolution
+
+The request mapper's `default` tenant fallback is not the authoritative runtime identity for the inspected concrete implementation: `RuntimeAgentClient.toRuntimeRequest` uses the trusted `AgentCallerContext` tenant/user. The REST resource can still construct an anonymous caller context, so the deployment's resolver is a critical authorization boundary.
+
+The `AgentDefinitionResolver` interface explicitly requires tenant-scoped lookup and agent-level invocation authorization. Its unit tests verify missing resolver configuration fails closed and a resolver returning empty is treated as not-found. The audited repository tree did not contain a concrete production resolver implementation, so its actual behavior and deployment binding remain unverified.
+
+### 9.4 Revised M1 status
+
+| Item | Status |
+|---|---|
+| Run ID to execution ID mapping | **Source-verified** for `RuntimeAgentClient` |
+| In-process cancellation propagation | **Source-verified** from Mutiny cancellation to `AgentExecution.cancel()` |
+| HTTP disconnect cancellation | **Not verified**; needs JAX-RS integration test |
+| Production agent resolver | **Not found in audited repository tree**; deployment binding required |
+| Trusted authentication/tenant configuration | **Not verified at deployment level** |
+| Operator per-user ownership | **Not verified**; audited ownership checks are tenant-only |
+
+This narrows the remaining work: Kabayan can now design its run/execution identifier mapping against the concrete Runtime client, but should not ship remote cancellation or agent invocation as production-ready until the HTTP disconnect behavior, deployment resolver and owner-level authorization are verified.
