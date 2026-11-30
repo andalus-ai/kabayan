@@ -202,7 +202,7 @@ The REST flow is verified only to this extent:
 
 1. `AgentResource.run` calls `AgentRunRequestMapper.toAgentRequest(..., false)`.
 2. `AgentRunRequestMapper` builds the agent request, including the supplied `sessionId`, selected strategy, model, context, timeout and stream flag.
-3. `AgentResource` calls `AgentClient.execute(AgentRequest)`.
+3. `AgentResource` calls `AgentClient.execute(AgentRequest, AgentCallerContext, agentId)`; the concrete `RuntimeAgentClient` overrides this trusted-caller overload.
 4. The exposed `AgentClient` interface returns `Uni<AgentResponse>`.
 5. `AgentRunResponseMapper` serializes `response.runId()` and `response.requestId()` in the HTTP response.
 
