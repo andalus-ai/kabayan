@@ -325,3 +325,15 @@ The `AgentDefinitionResolver` interface explicitly requires tenant-scoped lookup
 | Operator per-user ownership | **Not verified**; audited ownership checks are tenant-only |
 
 This narrows the remaining work: Kabayan can now design its run/execution identifier mapping against the concrete Runtime client, but should not ship remote cancellation or agent invocation as production-ready until the HTTP disconnect behavior, deployment resolver and owner-level authorization are verified.
+
+
+## 10. Kabayan M1 identifier implementation
+
+The Kabayan core now contains:
+
+- `tech.kayys.kabayan.agent.AgentRunId`: opaque provider-returned run identifier.
+- `tech.kayys.kabayan.agent.RuntimeRunReference`: an explicit mapping to a namespaced `RuntimeResourceRef` of kind `EXECUTION`.
+
+`RuntimeRunReference.fromAndalusRuntime(...)` is intentionally provider-specific and documents the audited `RuntimeAgentClient` guarantee that `AgentResponse.runId == execution.id()`. The constructor rejects a non-execution resource kind or a mismatched opaque identifier. Focused tests cover successful mapping, mismatched IDs, wrong resource kind and blank IDs.
+
+This increment does not implement HTTP invocation, authentication, a production resolver, remote cancellation, or persistence. The typed reference is the contract seam that a future Kabayan-owned Runtime client can use without conflating run IDs with other resource namespaces.
