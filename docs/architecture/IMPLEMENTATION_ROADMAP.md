@@ -25,7 +25,7 @@ Exit: diagrams and docs reviewed, no duplicate runtime/transport, gaps explicit,
 
 ## M1 — Agent foundation
 
-**Current status (2026-11-30):** The Java 25/Maven core artifact and CI verification are in place. Owner/personal-space scope types, Kabayan session IDs, namespaced Runtime resource references and an owner-scoped session-mapping port have focused tests. This increment adds the provider-neutral authenticated-principal value and personal-space scope-resolution port. Deployment direction is recorded in ADR 0002: keep the core neutral, support local-first and hosted profiles through adapters, and target PostgreSQL first for shared/server persistence. No production authentication provider, scope-resolver implementation, durable persistence adapter, HTTP API or remote Runtime client exists yet.
+**Current status (2026-11-30):** The Java 25/Maven core artifact and CI verification are in place. Owner/personal-space scope types, Kabayan session IDs, namespaced Runtime resource references and an owner-scoped session-mapping port have focused tests. This increment adds the provider-neutral authenticated-principal value and personal-space scope-resolution port. Deployment direction is recorded in ADR 0002: keep the core neutral, support local-first and hosted profiles through adapters, and target PostgreSQL first for shared/server persistence. No production authentication provider, scope-resolver implementation, durable persistence adapter, HTTP API or remote Runtime client exists yet. A provider-scoped `AgentRunId` → Runtime `EXECUTION` reference is now represented by a small typed value object with focused validation tests; this is an identifier contract, not a transport client.
 
 See [ADR 0001 — Java/Maven core bootstrap](decisions/0001-java-maven-core-bootstrap.md) and [ADR 0002 — Deployment modes and trusted identity boundary](decisions/0002-deployment-and-trusted-identity-boundary.md).
 
@@ -34,7 +34,7 @@ Work packages:
 1. [x] Inspect actual build system, Java/runtime baseline, dependencies and CI; establish the smallest working core artifact and verification workflow. A deployable service and health/readiness endpoints remain future work.
 2. [x] Define the trusted identity boundary: stable issuer/subject principal identity and a port that resolves it to an authorized owner/personal-space scope. [ ] Implement a real authentication adapter and scope resolver; reject caller identity spoofing with integration tests.
 3. [x] Define Kabayan conversation/session IDs and an owner-scoped mapping port to external Runtime session refs. [ ] Add durable repository implementations and migration/concurrency tests.
-4. Implement a narrow typed client over verified operations; keep REST/SSE and gRPC bindings behind a facade where required; no speculative APIs or independent ARIP fork.
+4. [x] Define the provider-scoped `AgentRunId` → Runtime `EXECUTION` mapping for the audited `RuntimeAgentClient` implementation. [ ] Implement a narrow typed invocation client over verified operations; keep REST/SSE and gRPC bindings behind a facade where required; no speculative APIs or independent ARIP fork.
 5. Preserve distinct run/execution/attempt IDs; define progress, terminal/error, timeout, cancellation and disconnect behavior.
 6. Provide a minimal headless conversation API and thin client; show activity, errors, approvals and cancellation state.
 
