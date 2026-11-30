@@ -214,7 +214,7 @@ The invocation request's `sessionId` is passed into `AgentRequest`; this is not 
 
 The inspected stream endpoint calls `AgentClient.execute(...)`, whose declared return type is `Uni<AgentResponse>`, then transforms that single response through `AgentRunResponseMapper.streamData`. The mapper formats one `data: ...\\n\\n` frame containing the completed response answer. A failure is mapped to one `event: error` frame. The concrete `RuntimeAgentClient` attaches Mutiny `onCancellation().invoke(execution::cancel)` to the completion `Uni`; `DefaultAgentExecution.cancel()` transitions the execution state to `CANCELLED` and signals its cooperative cancellation token. This verifies cancellation propagation at the client/subscription boundary in source, but the inspected tests do not prove that a real HTTP client disconnect cancels the JAX-RS SSE subscription all the way through to the execution.
 
-The mapper tests assert these exact single-frame strings. The inspected API therefore verifies an SSE-formatted response, but not incremental token/chunk delivery, event IDs, replay, heartbeat, resumability or a multi-event terminal protocol. The client disconnect/cancellation propagation path was not verified. Kabayan should expose this initially as an asynchronous request with an SSE-wrapped final response, not promise a live streaming transcript. A true streaming contract needs a separate source trace and conformance test.
+The mapper tests assert these exact single-frame strings. The inspected API therefore verifies an SSE-formatted response, but not incremental token/chunk delivery, event IDs, replay, heartbeat, resumability or a multi-event terminal protocol. The JAX-RS HTTP-disconnect-to-subscription-cancellation path remains unverified. Kabayan should expose this initially as an asynchronous request with an SSE-wrapped final response, not promise a live streaming transcript. A true streaming contract needs a separate source trace and conformance test.
 
 ### 8.3 Operator authorization and resource ownership
 
@@ -237,13 +237,9 @@ Kabayan should use only the operator execution surface for controls, and only af
 
 ### 8.5 Agent invocation identity policy
 
-The `AgentResource.trustedRequest` method protects authenticated requests from caller-supplied tenant/user spoofing and strips identity-shaped keys from the context map. However:
+The `AgentResource.trustedCall` method creates a trusted `AgentCallerContext` from `SecurityIdentity`, strips caller-supplied identity-shaped context keys, and rejects an authenticated identity without a trusted tenant. It does not itself reject anonymous callers. `AgentRunRequestMapper` fills a missing request tenant with the literal `default`, but the concrete `RuntimeAgentClient.toRuntimeRequest` deliberately takes tenant and user from the trusted caller context rather than the mapped request fields. Thus the mapper fallback is not propagated as authenticated ownership by this implementation. The actual invocation path still depends on a configured `AgentDefinitionResolver`, whose contract requires tenant-scoped lookup and invocation authorization; the inspected Runtime tree contains the interface and tests but no production resolver implementation. The test suite verifies resolver absence fails closed and an empty resolver result is surfaced as not-found, but does not verify the production resolver's anonymous/tenant behavior.
 
-- anonymous callers are not rejected by that method;
-- the request mapper defaults a missing tenant to the literal `default`;
-- the authenticated path requires a trusted tenant but does not establish Kabayan-specific per-user session ownership.
-
-Kabayan's adapter must fail closed before network invocation unless it has an authenticated principal and an explicit tenant/owner scope. It must never use the `default` tenant fallback for personal conversations or memory.
+Kabayan must require authenticated owner and tenant context itself and must not rely on an unverified deployment resolver.
 
 ### 8.6 M1 contract decisions
 
@@ -259,12 +255,12 @@ Kabayan's adapter must fail closed before network invocation unless it has an au
 
 ### 8.7 Remaining M1 work
 
-1. Trace where `AgentResponse.runId` is generated and whether an `ExecutionInfo` record is created for the same run; identify the authoritative cancellation handle.
-2. Trace the actual production binding of `AgentClient` and the stream flag through its implementation, not only the REST interface and response mapper.
-3. Verify authentication configuration and any global JAX-RS/gRPC interceptors in the deployable Runtime application; this source audit did not prove deployment behavior.
-4. Decide how user/owner-level isolation is enforced for operator session/execution operations in a single tenant.
-5. Add integration tests proving anonymous rejection, forged identity rejection, cross-tenant denial, same-tenant cross-user denial, and cancellation against the exact invocation handle.
-6. Only after those are resolved, implement Kabayan's typed client adapter. No Andalus source changes are proposed in this M1 documentation step.
+1. Verify that the deployable application binds `RuntimeAgentClient` and supplies a production `AgentDefinitionResolver`; the inspected repository contains the resolver contract and tests but no concrete implementation.
+2. Verify that the deployed authentication configuration always supplies a trusted principal and tenant for personal-agent invocations.
+3. Verify same-tenant per-user isolation for operator session/execution controls; the audited service ownership predicates are tenant-scoped.
+4. Add an HTTP-level test that disconnecting the SSE client cancels the subscription and invokes `AgentExecution.cancel()`; source-level Mutiny cancellation propagation alone does not prove JAX-RS disconnect behavior.
+5. Add integration tests for anonymous rejection, forged identity rejection, cross-tenant denial, same-tenant cross-user denial, and cancellation using the exact `runId`/execution ID.
+6. Once deployment resolver/authentication and owner-level controls are verified, implement Kabayan's typed client adapter. No Andalus source changes are proposed in this M1 documentation step.
 
 
 ## 9. Follow-up source trace — execution ID and cancellation
