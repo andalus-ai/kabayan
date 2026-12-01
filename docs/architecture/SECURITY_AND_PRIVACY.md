@@ -157,3 +157,16 @@ Encrypt sensitive data, rotate credentials, secure webhooks with signatures/repl
 - Deletion covers indexes, embeddings, summaries, caches and queued work.
 - Export cannot write arbitrary paths or include another owner's data.
 - Normal logs/traces contain no secrets or raw sensitive payloads.
+
+
+## 10. Runtime identity mapping boundary
+
+Kabayan uses three distinct identity domains and must not collapse them:
+
+- `AuthenticatedPrincipal(issuer, subject)`: an identity assertion created only after credential verification by a trusted authentication adapter.
+- `PersonalSpaceScope(ownerId, personalSpaceId)`: the owner and data boundary authorized by `PersonalSpaceScopeResolver`; this is not authentication proof.
+- `RuntimeInvocationIdentity(tenantId, userId)`: the explicit Runtime identity returned by a trusted `RuntimeIdentityResolver` for the authenticated principal and authorized scope.
+
+The Runtime tenant/user identifiers are deployment mappings. They are not aliases for Kabayan owner/space IDs or identity-provider issuer/subject values. Missing, ambiguous, stale or unauthorized mappings fail closed; no `default` tenant or caller-provided Runtime identity is permitted. The resolver implementation must verify the principal-to-scope relationship and source Runtime IDs from trusted deployment configuration or an authoritative identity mapping store.
+
+The core currently supplies value types and ports only. Production authentication, personal-space resolution, Runtime identity mapping, credential propagation and end-to-end isolation remain implementation gates. Do not expose a remote invocation API until these adapters and negative tests exist.
