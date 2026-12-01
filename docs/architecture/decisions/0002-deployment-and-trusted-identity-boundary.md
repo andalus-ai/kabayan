@@ -34,7 +34,7 @@ The initial M1 core deliberately has no HTTP server, identity-provider dependenc
 ## Consequences
 
 - The core exposes only small identity and scope-resolution contracts.
-- A concrete authentication adapter and resolver implementation are still required before exposing an application API.
+- The provider-neutral resolver service and repository port are implemented and unit-tested. A real authentication adapter and persistent repository implementation are still required before exposing an application API.
 - PostgreSQL schema, migrations, transaction semantics and isolation tests belong in the server persistence adapter, not in the core.
 - Local-first persistence remains a planned adapter, not an implemented feature.
 - Deployment-specific composition and configuration must be documented and tested independently.
@@ -46,7 +46,7 @@ The initial M1 core deliberately has no HTTP server, identity-provider dependenc
 - Requested personal-space IDs must be checked against the authenticated principal on every resolution.
 - Missing principal, unknown principal, missing default space and unauthorized requested space all fail closed.
 - Do not log raw credentials or bearer tokens. Avoid exposing whether another owner's space exists.
-- Tests must include spoofed selectors, cross-owner access, issuer collisions and default-space resolution.
+- Tests must include spoofed selectors, cross-owner access, issuer collisions and default-space resolution. Production adapter contract tests must additionally prove isolation under concurrent access and revocation.
 
 ## Compatibility and migration
 
