@@ -29,7 +29,7 @@ Exit: diagrams and docs reviewed, no duplicate runtime/transport, gaps explicit,
 
 Deployment direction is recorded in [ADR 0002](decisions/0002-deployment-and-trusted-identity-boundary.md): keep the core neutral, support local-first and hosted profiles through adapters, and target PostgreSQL first for shared/server persistence.
 
-See [ADR 0001 — Java/Maven core bootstrap](decisions/0001-java-maven-core-bootstrap.md) and [ADR 0002 — Deployment modes and trusted identity boundary](decisions/0002-deployment-and-trusted-identity-boundary.md).
+See [ADR 0001 — Java/Maven core bootstrap](decisions/0001-java-maven-core-bootstrap.md), [ADR 0002 — Deployment modes and trusted identity boundary](decisions/0002-deployment-and-trusted-identity-boundary.md), and [ADR 0003 — Explicit Runtime identity mapping](decisions/0003-runtime-identity-mapping.md).
 
 Work packages:
 
