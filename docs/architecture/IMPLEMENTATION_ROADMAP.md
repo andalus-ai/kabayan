@@ -25,18 +25,18 @@ Exit: diagrams and docs reviewed, no duplicate runtime/transport, gaps explicit,
 
 ## M1 — Agent foundation
 
-**Current status (2026-12-01):** The Java 25/Maven core artifact and CI verification are in place. Owner/personal-space scope types, Kabayan session IDs, namespaced Runtime resource references and an owner-scoped session-mapping port have focused tests. The identity boundary now includes an issuer/subject principal, a personal-space access repository port and a default resolver that resolves the owner from that principal, selects a default or requested space, and checks authorization on every call. Unit tests cover unknown principals, cross-owner selectors, revoked default membership and issuer collisions. The repository port is still unimplemented by a production store; no authentication provider, durable persistence adapter, HTTP API or remote Runtime client exists yet.
+**Current status (2026-12-01):** The Java 25/Maven core artifact and CI verification are in place. Owner/personal-space scope types, Kabayan session IDs, namespaced Runtime resource references and an owner-scoped session-mapping port have focused tests. The provider-neutral authenticated-principal value and scope-resolution port are implemented. This increment adds the repository-backed resolution policy: resolve the canonical owner from the complete issuer/subject pair, select an explicit or default personal space, and check authorization on every call. Unit tests cover unknown principals, cross-owner selectors, revoked default membership and issuer collisions. The access repository remains a port with a test-only in-memory implementation; production authentication and persistence adapters are not yet implemented. A provider-scoped AgentRunId → Runtime EXECUTION reference is also represented by a typed value object; this is an identifier contract, not a transport client.
 
 Deployment direction is recorded in [ADR 0002](decisions/0002-deployment-and-trusted-identity-boundary.md): keep the core neutral, support local-first and hosted profiles through adapters, and target PostgreSQL first for shared/server persistence.
 
-See [ADR 0001 — Java/Maven core bootstrap](decisions/0001-java-maven-core-bootstrap.md) and [ADR 0002 — Deployment modes and trusted identity boundary](decisions/0002-deployment-and-trusted-identity-boundary.md).
+See [ADR 0001 — Java/Maven core bootstrap](decisions/0001-java-maven-core-bootstrap.md), [ADR 0002 — Deployment modes and trusted identity boundary](decisions/0002-deployment-and-trusted-identity-boundary.md), and [ADR 0003 — Explicit Runtime identity mapping](decisions/0003-runtime-identity-mapping.md).
 
 Work packages:
 
 1. [x] Inspect actual build system, Java/runtime baseline, dependencies and CI; establish the smallest working core artifact and verification workflow. A deployable service and health/readiness endpoints remain future work.
-2. [x] Define and implement the provider-neutral trusted identity boundary and principal-to-space resolver. [ ] Implement authentication and persistence adapters; validate identity spoofing and isolation through integration tests against those adapters.
+2. [x] Define and implement the provider-neutral trusted identity boundary and principal-to-space resolution policy. [ ] Implement production authentication and persistence adapters; validate identity spoofing, membership revocation and isolation with integration tests.
 3. [x] Define Kabayan conversation/session IDs and an owner-scoped mapping port to external Runtime session refs. [ ] Add durable repository implementations and migration/concurrency tests.
-4. Implement a narrow typed client over verified operations; keep REST/SSE and gRPC bindings behind a facade where required; no speculative APIs or independent ARIP fork.
+4. [x] Define the provider-scoped AgentRunId → Runtime EXECUTION mapping for the audited RuntimeAgentClient implementation. [ ] Implement a narrow typed invocation client over verified operations; keep REST/SSE and gRPC bindings behind a facade where required; no speculative APIs or independent ARIP fork.
 5. Preserve distinct run/execution/attempt IDs; define progress, terminal/error, timeout, cancellation and disconnect behavior.
 6. Provide a minimal headless conversation API and thin client; show activity, errors, approvals and cancellation state.
 

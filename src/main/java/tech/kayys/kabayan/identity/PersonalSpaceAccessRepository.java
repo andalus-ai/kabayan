@@ -7,7 +7,7 @@ import java.util.Optional;
  * checking access to personal spaces.
  *
  * <p>Implementations must use the complete issuer/subject pair as the external
- * identity key. The owner lookup must not accept caller-supplied owner IDs.
+ * identity key. Owner lookup must not accept caller-supplied owner IDs.
  * Membership checks must be scoped to the resolved owner.</p>
  */
 public interface PersonalSpaceAccessRepository {
