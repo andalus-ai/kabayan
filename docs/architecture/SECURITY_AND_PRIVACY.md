@@ -170,3 +170,15 @@ Kabayan uses three distinct identity domains and must not collapse them:
 The Runtime tenant/user identifiers are deployment mappings. They are not aliases for Kabayan owner/space IDs or identity-provider issuer/subject values. Missing, ambiguous, stale or unauthorized mappings fail closed; no `default` tenant or caller-provided Runtime identity is permitted. The resolver implementation must verify the principal-to-scope relationship and source Runtime IDs from trusted deployment configuration or an authoritative identity mapping store.
 
 The core currently supplies value types and ports only. Production authentication, personal-space resolution, Runtime identity mapping, credential propagation and end-to-end isolation remain implementation gates. Do not expose a remote invocation API until these adapters and negative tests exist.
+
+
+## 11. Ordered invocation-context composition
+
+The application boundary is composed by `AuthorizedInvocationContextResolver`:
+
+1. A trusted edge verifies credentials and constructs the principal.
+2. `PersonalSpaceScopeResolver` resolves the canonical owner and authorizes the requested/default space.
+3. Only after scope authorization succeeds, `RuntimeIdentityMappingService` resolves explicit Runtime tenant/user IDs.
+4. The result is an immutable `AuthorizedInvocationContext` consumed by future Runtime adapters.
+
+A failed or empty scope resolution must prevent Runtime mapping from running. The core does not verify credentials and a publicly constructible principal is not proof of authentication. Production edge adapters must validate signature, issuer, audience, expiry and relevant token constraints, then map to the stable issuer/subject pair. Runtime IDs and credentials must never be accepted from prompt/context or caller-supplied identity fields. See [ADR 0004](decisions/0004-authorized-invocation-context.md).
