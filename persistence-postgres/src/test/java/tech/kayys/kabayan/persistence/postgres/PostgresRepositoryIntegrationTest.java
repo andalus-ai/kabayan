@@ -12,9 +12,7 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.postgresql.ds.PGSimpleDataSource;
 import tech.kayys.kabayan.identity.AuthenticatedPrincipal;
 import tech.kayys.kabayan.identity.OwnerId;
@@ -26,11 +24,8 @@ import tech.kayys.kabayan.session.RuntimeResourceRef;
 import tech.kayys.kabayan.session.RuntimeSessionMapping;
 import tech.kayys.kabayan.session.SessionMappingConflictException;
 
-@Testcontainers(disabledWithoutDocker = true)
+@EnabledIfEnvironmentVariable(named = "KABAYAN_TEST_POSTGRES_URL", matches = ".+")
 class PostgresRepositoryIntegrationTest {
-    @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
-
     private static DataSource dataSource;
     private JdbcPersonalSpaceAccessRepository accessRepository;
     private JdbcSessionMappingRepository sessionRepository;
@@ -38,9 +33,9 @@ class PostgresRepositoryIntegrationTest {
     @BeforeAll
     static void migrate() {
         PGSimpleDataSource source = new PGSimpleDataSource();
-        source.setURL(POSTGRES.getJdbcUrl());
-        source.setUser(POSTGRES.getUsername());
-        source.setPassword(POSTGRES.getPassword());
+        source.setURL(System.getenv("KABAYAN_TEST_POSTGRES_URL"));
+        source.setUser(System.getenv().getOrDefault("KABAYAN_TEST_POSTGRES_USER", "kabayan"));
+        source.setPassword(System.getenv().getOrDefault("KABAYAN_TEST_POSTGRES_PASSWORD", "kabayan"));
         dataSource = source;
         Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load().migrate();
     }

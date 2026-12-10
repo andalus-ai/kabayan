@@ -12,6 +12,24 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: kabayan
+          POSTGRES_USER: kabayan
+          POSTGRES_PASSWORD: kabayan
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U kabayan -d kabayan"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      KABAYAN_TEST_POSTGRES_URL: jdbc:postgresql://localhost:5432/kabayan
+      KABAYAN_TEST_POSTGRES_USER: kabayan
+      KABAYAN_TEST_POSTGRES_PASSWORD: kabayan
     steps:
       - uses: actions/checkout@v4
       - name: Set up Java 25
