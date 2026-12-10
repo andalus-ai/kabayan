@@ -10,14 +10,14 @@ Kabayan core defines two persistence ports relevant to the M1 hosted foundation:
 
 ## Decision
 
-1. Keep `kabayan-core` as a standalone Java artifact with no JDBC, PostgreSQL, Flyway or Testcontainers dependencies.
+1. Keep `kabayan-core` as a standalone Java artifact with no JDBC, PostgreSQL or Flyway dependencies.
 2. Implement hosted persistence in the separately built `persistence-postgres` Maven project. It depends on the installed core artifact.
 3. Use JDBC/`DataSource` and Flyway; defer ORM adoption until domain/query complexity justifies it.
 4. Resolve identity, requested/default space and active membership in one SQL statement. The result is either one authorized `PersonalSpaceScope` or empty; do not expose intermediate owner resolution.
 5. Rely on database uniqueness for the one-default-space invariant. The adapter still fails closed if the query unexpectedly returns multiple rows.
 6. Create session mappings with `INSERT ... ON CONFLICT DO NOTHING`, then read the mapping within the same connection. Return the existing row only for an identical external Runtime reference; treat rebinds and external-reference collisions as conflicts.
 7. Scope all mapping reads, writes and deletes by owner ID, personal-space ID and Kabayan session ID.
-8. Use Testcontainers PostgreSQL integration tests for migration, authorization, isolation, revocation, idempotency, conflict and concurrent creation.
+8. Run PostgreSQL integration tests against a PostgreSQL service in CI. Local runs without a configured test database may skip the integration class; CI configures the service and requires all integration tests to execute.
 9. Keep account provisioning, credential verification, membership administration, service/API wiring and production database operations outside this adapter increment.
 
 ## Consequences
