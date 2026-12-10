@@ -20,5 +20,7 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
-      - name: Verify
-        run: mvn --batch-mode --no-transfer-progress verify
+      - name: Verify core
+        run: mvn --batch-mode --no-transfer-progress install
+      - name: Verify PostgreSQL adapter
+        run: mvn --batch-mode --no-transfer-progress -f persistence-postgres/pom.xml verify
