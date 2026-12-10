@@ -3,21 +3,33 @@ package tech.kayys.kabayan.identity;
 import java.util.Optional;
 
 /**
- * Persistence port for resolving a verified principal to its owner and
- * checking access to personal spaces.
+ * Persistence port for resolving a verified principal to one authorized
+ * personal-space scope.
  *
- * <p>Implementations must use the complete issuer/subject pair as the external
- * identity key. Owner lookup must not accept caller-supplied owner IDs.
- * Membership checks must be scoped to the resolved owner.</p>
+ * <p>{@link #findAuthorizedScope(AuthenticatedPrincipal, Optional)} is one
+ * logical atomic operation. Implementations must resolve the complete
+ * issuer/subject identity, select the requested or uniquely configured
+ * default space, and verify current membership against a consistent view of
+ * the data. They must not expose an owner or space identifier supplied by an
+ * untrusted caller as authorization evidence.</p>
+ *
+ * <p>Implementations should use a single database statement where practical,
+ * or a transaction/isolation strategy that prevents identity, default-space
+ * and membership checks from observing inconsistent snapshots. Missing,
+ * ambiguous, inactive or unauthorized mappings return {@link Optional#empty()}.
+ * Implementations must not silently choose among multiple default spaces.</p>
  */
 public interface PersonalSpaceAccessRepository {
 
-    /** Resolves the canonical Kabayan owner for a verified principal. */
-    Optional<OwnerId> findOwner(AuthenticatedPrincipal principal);
-
-    /** Returns the configured default personal space for an owner, if one exists. */
-    Optional<PersonalSpaceId> findDefaultPersonalSpace(OwnerId ownerId);
-
-    /** Checks whether the owner is currently authorized to access the space. */
-    boolean isAuthorized(OwnerId ownerId, PersonalSpaceId personalSpaceId);
+    /**
+     * Resolves and authorizes a personal-space scope for a verified principal.
+     *
+     * @param principal identity assertion from a trusted authentication edge
+     * @param requestedSpace optional caller-selected space; a selector only
+     * @return the authorized scope, or empty when no unambiguous authorized
+     *         scope exists
+     */
+    Optional<PersonalSpaceScope> findAuthorizedScope(
+            AuthenticatedPrincipal principal,
+            Optional<PersonalSpaceId> requestedSpace);
 }
