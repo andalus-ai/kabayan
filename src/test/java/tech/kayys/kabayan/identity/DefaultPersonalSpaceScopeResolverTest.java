@@ -20,14 +20,14 @@ class DefaultPersonalSpaceScopeResolverTest {
             new AuthenticatedPrincipal("https://other-identity.example", "alice");
 
     @Test
-    void resolvesConfiguredDefaultSpaceAndChecksMembership() {
+    void resolvesConfiguredDefaultSpaceAtomically() {
         var repository = new InMemoryAccessRepository();
         repository.register(ALICE, "owner-alice", "space-alice");
         var resolver = new DefaultPersonalSpaceScopeResolver(repository);
 
         assertEquals(scope("owner-alice", "space-alice"),
                 resolver.resolve(ALICE, Optional.empty()));
-        assertEquals(1, repository.authorizationChecks);
+        assertEquals(1, repository.resolutionCalls);
     }
 
     @Test
@@ -83,6 +83,16 @@ class DefaultPersonalSpaceScopeResolverTest {
     }
 
     @Test
+    void rejectsMissingDefaultSpace() {
+        var repository = new InMemoryAccessRepository();
+        repository.registerWithoutDefault(ALICE, "owner-alice");
+        var resolver = new DefaultPersonalSpaceScopeResolver(repository);
+
+        assertThrows(PersonalSpaceAccessDeniedException.class,
+                () -> resolver.resolve(ALICE, Optional.empty()));
+    }
+
+    @Test
     void rejectsNullPrincipalAndRequestedSpaceContainer() {
         var resolver = new DefaultPersonalSpaceScopeResolver(new InMemoryAccessRepository());
 
@@ -98,7 +108,7 @@ class DefaultPersonalSpaceScopeResolverTest {
         private final Map<AuthenticatedPrincipal, OwnerId> owners = new HashMap<>();
         private final Map<OwnerId, PersonalSpaceId> defaults = new HashMap<>();
         private final Set<Membership> memberships = new HashSet<>();
-        private int authorizationChecks;
+        private int resolutionCalls;
 
         void register(AuthenticatedPrincipal principal, String owner, String defaultSpace) {
             OwnerId ownerId = new OwnerId(owner);
@@ -106,6 +116,10 @@ class DefaultPersonalSpaceScopeResolverTest {
             owners.put(principal, ownerId);
             defaults.put(ownerId, spaceId);
             memberships.add(new Membership(ownerId, spaceId));
+        }
+
+        void registerWithoutDefault(AuthenticatedPrincipal principal, String owner) {
+            owners.put(principal, new OwnerId(owner));
         }
 
         void grant(String owner, String space) {
@@ -117,19 +131,20 @@ class DefaultPersonalSpaceScopeResolverTest {
         }
 
         @Override
-        public Optional<OwnerId> findOwner(AuthenticatedPrincipal principal) {
-            return Optional.ofNullable(owners.get(principal));
-        }
+        public Optional<PersonalSpaceScope> findAuthorizedScope(
+                AuthenticatedPrincipal principal,
+                Optional<PersonalSpaceId> requestedSpace) {
+            resolutionCalls++;
+            OwnerId ownerId = owners.get(principal);
+            if (ownerId == null) {
+                return Optional.empty();
+            }
 
-        @Override
-        public Optional<PersonalSpaceId> findDefaultPersonalSpace(OwnerId ownerId) {
-            return Optional.ofNullable(defaults.get(ownerId));
-        }
-
-        @Override
-        public boolean isAuthorized(OwnerId ownerId, PersonalSpaceId personalSpaceId) {
-            authorizationChecks++;
-            return memberships.contains(new Membership(ownerId, personalSpaceId));
+            PersonalSpaceId spaceId = requestedSpace.orElse(defaults.get(ownerId));
+            if (spaceId == null || !memberships.contains(new Membership(ownerId, spaceId))) {
+                return Optional.empty();
+            }
+            return Optional.of(new PersonalSpaceScope(ownerId, spaceId));
         }
     }
 

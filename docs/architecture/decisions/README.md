@@ -4,3 +4,4 @@
 - [0002 — Deployment modes and trusted identity boundary](0002-deployment-and-trusted-identity-boundary.md)
 - [0003 — Explicit Runtime identity mapping](0003-runtime-identity-mapping.md)
 - [0004 — Composed authorized invocation context](0004-authorized-invocation-context.md)
+- [0005 — Atomic personal-space resolution](0005-atomic-personal-space-resolution.md)

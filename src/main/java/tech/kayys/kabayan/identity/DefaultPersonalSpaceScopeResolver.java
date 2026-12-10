@@ -6,10 +6,10 @@ import java.util.Optional;
 /**
  * Resolves an authenticated principal into a data-access scope.
  *
- * <p>All authorization decisions are delegated to the access repository. A
- * requested space is only a selector: it is always checked against the owner
- * resolved from the principal. Default-space selection is also re-authorized
- * on every call so stale defaults or revoked membership fail closed.</p>
+ * <p>The repository performs identity lookup, requested/default-space
+ * selection and current-membership authorization as one logical operation.
+ * This avoids composing multiple independently timed reads into an
+ * authorization decision.</p>
  */
 public final class DefaultPersonalSpaceScopeResolver implements PersonalSpaceScopeResolver {
 
@@ -26,17 +26,7 @@ public final class DefaultPersonalSpaceScopeResolver implements PersonalSpaceSco
         Objects.requireNonNull(principal, "principal");
         Objects.requireNonNull(requestedSpace, "requestedSpace");
 
-        OwnerId ownerId = accessRepository.findOwner(principal)
+        return accessRepository.findAuthorizedScope(principal, requestedSpace)
                 .orElseThrow(PersonalSpaceAccessDeniedException::new);
-
-        PersonalSpaceId spaceId = requestedSpace
-                .or(() -> accessRepository.findDefaultPersonalSpace(ownerId))
-                .orElseThrow(PersonalSpaceAccessDeniedException::new);
-
-        if (!accessRepository.isAuthorized(ownerId, spaceId)) {
-            throw new PersonalSpaceAccessDeniedException();
-        }
-
-        return new PersonalSpaceScope(ownerId, spaceId);
     }
 }
