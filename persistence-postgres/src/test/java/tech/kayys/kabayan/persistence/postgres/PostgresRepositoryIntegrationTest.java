@@ -86,6 +86,40 @@ class PostgresRepositoryIntegrationTest {
     }
 
     @Test
+    void inactiveExternalIdentityIsRejectedOnEveryResolution() throws Exception {
+        seedOwner("owner-a", "issuer-a", "subject-a", "space-a", true);
+        var principal = new AuthenticatedPrincipal("issuer-a", "subject-a");
+
+        try (var connection = dataSource.getConnection(); var statement = connection.createStatement()) {
+            statement.executeUpdate("update kabayan_external_identity set active=false where issuer='issuer-a' and subject='subject-a'");
+        }
+        assertTrue(accessRepository.findAuthorizedScope(principal, Optional.empty()).isEmpty());
+
+        try (var connection = dataSource.getConnection(); var statement = connection.createStatement()) {
+            statement.executeUpdate("update kabayan_external_identity set active=true where issuer='issuer-a' and subject='subject-a'");
+        }
+        assertEquals(scope("owner-a", "space-a"),
+                accessRepository.findAuthorizedScope(principal, Optional.empty()).orElseThrow());
+    }
+
+    @Test
+    void databaseConstraintsPreventAmbiguousDefaultsAndCrossOwnerMembership() throws Exception {
+        seedOwner("owner-a", "issuer-a", "subject-a", "space-a", true);
+        seedOwner("owner-b", "issuer-b", "subject-b", "space-b", true);
+
+        assertThrows(java.sql.SQLException.class, () -> {
+            try (var connection = dataSource.getConnection(); var statement = connection.createStatement()) {
+                statement.executeUpdate("insert into kabayan_personal_space(owner_id,personal_space_id,is_default) values ('owner-a','space-a2',true)");
+            }
+        });
+        assertThrows(java.sql.SQLException.class, () -> {
+            try (var connection = dataSource.getConnection(); var statement = connection.createStatement()) {
+                statement.executeUpdate("insert into kabayan_space_membership(owner_id,personal_space_id) values ('owner-a','space-b')");
+            }
+        });
+    }
+
+    @Test
     void sessionMappingIsIdempotentOwnerScopedAndRejectsRebinding() throws Exception {
         seedOwner("owner-a", "issuer-a", "subject-a", "space-a", true);
         seedOwner("owner-b", "issuer-b", "subject-b", "space-b", true);

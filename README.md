@@ -31,13 +31,20 @@ The roadmap is a sequence of validated outcomes, not a commitment to create ever
 
 ## Build
 
-The initial M1 core is a framework-neutral Java 25 / Maven artifact.
+The domain core is a framework-neutral Java 25 / Maven artifact. The hosted PostgreSQL adapter is an independently built project so JDBC, PostgreSQL and Flyway dependencies do not leak into the core.
 
 ```bash
-mvn verify
+# Verify and install the core artifact
+mvn --batch-mode install
+
+# Verify the hosted PostgreSQL adapter (requires a PostgreSQL test service)
+KABAYAN_TEST_POSTGRES_URL=jdbc:postgresql://localhost:5432/kabayan \
+KABAYAN_TEST_POSTGRES_USER=kabayan \
+KABAYAN_TEST_POSTGRES_PASSWORD=kabayan \
+mvn --batch-mode -f persistence-postgres/pom.xml verify
 ```
 
-No HTTP server, authentication provider, database or remote Andalus transport is included in this first slice. See [ADR 0001](docs/architecture/decisions/0001-java-maven-core-bootstrap.md).
+CI provisions PostgreSQL and runs both verification steps. The adapter provides JDBC repositories and a Flyway schema migration; it does not provide account provisioning, credential verification, production service wiring, or a complete production database operations model. See [ADR 0001](docs/architecture/decisions/0001-java-maven-core-bootstrap.md), [ADR 0005](docs/architecture/decisions/0005-atomic-personal-space-resolution.md), and [ADR 0006](docs/architecture/decisions/0006-postgresql-persistence-adapter.md).
 
 ## Project status
 
