@@ -34,10 +34,10 @@ public final class JdbcPersonalSpaceProvisioningRepository implements PersonalSp
             connection.setAutoCommit(false);
             try {
                 boolean ownerCreated = insertOwner(connection, candidateOwnerId);
-                insertIdentityIfAbsent(connection, principal, candidateOwnerId);
+                boolean identityCreated = insertIdentityIfAbsent(connection, principal, candidateOwnerId);
                 OwnerId canonicalOwner = lockIdentityOwner(connection, principal);
 
-                if (!canonicalOwner.equals(candidateOwnerId)) {
+                if (!identityCreated || !canonicalOwner.equals(candidateOwnerId)) {
                     if (ownerCreated) {
                         deleteUnusedCandidateOwner(connection, candidateOwnerId);
                     }
@@ -72,7 +72,7 @@ public final class JdbcPersonalSpaceProvisioningRepository implements PersonalSp
         }
     }
 
-    private static void insertIdentityIfAbsent(
+    private static boolean insertIdentityIfAbsent(
             Connection connection, AuthenticatedPrincipal principal, OwnerId ownerId) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement("""
                 insert into kabayan_external_identity(issuer, subject, owner_id)
@@ -81,7 +81,7 @@ public final class JdbcPersonalSpaceProvisioningRepository implements PersonalSp
             statement.setString(1, principal.issuer());
             statement.setString(2, principal.subject());
             statement.setString(3, ownerId.value());
-            statement.executeUpdate();
+            return statement.executeUpdate() == 1;
         }
     }
 
