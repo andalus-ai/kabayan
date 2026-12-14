@@ -25,14 +25,14 @@ Exit: diagrams and docs reviewed, no duplicate runtime/transport, gaps explicit,
 
 ## M1 — Agent foundation
 
-**Current status (2026-12-10):** The Java 25/Maven core artifact, trusted identity boundary, atomic principal-to-scope repository contract, ordered authorized invocation context and owner-scoped session mapping port are implemented and unit-tested. The independent `persistence-postgres` module contains JDBC implementations for atomic scope resolution and session mapping plus a Flyway migration. CI provisions PostgreSQL as a service and executes the adapter integration suite; account provisioning, credential verification, production database operations, API/service wiring and a local embedded adapter remain outside this increment.
+**Current status (2026-12-10):** The Java 25/Maven core artifact, trusted identity boundary, atomic principal-to-scope repository contract, ordered authorized invocation context and owner-scoped session mapping port are implemented and unit-tested. The independent `persistence-postgres` module contains JDBC implementations for atomic scope resolution and session mapping plus a Flyway migration. CI provisions PostgreSQL as a service and executes the adapter integration suite; credential verification, production database operations, API/service wiring, identity recovery/administration and a local embedded adapter remain outside this increment.
 
-The atomic identity contract is documented in [ADR 0005](decisions/0005-atomic-personal-space-resolution.md); PostgreSQL adapter boundaries are documented in [ADR 0006](decisions/0006-postgresql-persistence-adapter.md). Deployment direction remains in [ADR 0002](decisions/0002-deployment-and-trusted-identity-boundary.md).
+The atomic identity contract is documented in [ADR 0005](decisions/0005-atomic-personal-space-resolution.md); PostgreSQL adapter boundaries are documented in [ADR 0006](decisions/0006-postgresql-persistence-adapter.md); first-login provisioning is documented in [ADR 0007](decisions/0007-atomic-first-login-provisioning.md). Deployment direction remains in [ADR 0002](decisions/0002-deployment-and-trusted-identity-boundary.md).
 
 Work packages:
 
 1. [x] Establish the Java 25/Maven core artifact and CI verification workflow.
-2. [x] Define trusted identity, atomic principal-to-space resolution and ordered invocation-context composition. [ ] Implement production authentication, account provisioning and credential verification.
+2. [x] Define trusted identity, atomic principal-to-space resolution and ordered invocation-context composition. [x] Add atomic, idempotent first-login owner/default-space provisioning. [ ] Implement production authentication, identity recovery/administration and credential verification.
 3. [x] Define Kabayan conversation/session IDs and an owner-scoped mapping port. [x] Add PostgreSQL schema, JDBC repositories and integration coverage for authorization, isolation, revocation, idempotency, conflicts and concurrent creation.
 4. [x] Define provider-scoped AgentRunId → Runtime EXECUTION identity as a typed value. [ ] Implement a narrow typed invocation client over verified operations.
 5. Preserve distinct run/execution/attempt IDs; define progress, terminal/error, timeout, cancellation and disconnect behavior.
