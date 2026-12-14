@@ -17,6 +17,7 @@ import org.postgresql.ds.PGSimpleDataSource;
 import tech.kayys.kabayan.identity.AuthenticatedPrincipal;
 import tech.kayys.kabayan.identity.OwnerId;
 import tech.kayys.kabayan.identity.PersonalSpaceId;
+import tech.kayys.kabayan.identity.PersonalSpaceProvisioningService;
 import tech.kayys.kabayan.identity.PersonalSpaceScope;
 import tech.kayys.kabayan.session.KabayanSessionId;
 import tech.kayys.kabayan.session.RuntimeResourceKind;
@@ -158,6 +159,78 @@ class PostgresRepositoryIntegrationTest {
             }).toList();
             assertEquals(1, ids.stream().distinct().count());
         }
+    }
+
+
+    @Test
+    void firstLoginProvisioningCreatesOwnerDefaultSpaceAndMembershipIdempotently() throws Exception {
+        var principal = new AuthenticatedPrincipal("issuer-new", "subject-new");
+        var service = new PersonalSpaceProvisioningService(
+                new JdbcPersonalSpaceProvisioningRepository(dataSource));
+
+        var first = service.ensureProvisioned(principal);
+        var repeated = service.ensureProvisioned(principal);
+
+        assertEquals(first, repeated);
+        assertEquals(first, accessRepository.findAuthorizedScope(principal, Optional.empty()).orElseThrow());
+        try (var connection = dataSource.getConnection();
+             var statement = connection.prepareStatement("""
+                     select count(*) from kabayan_external_identity
+                      where issuer = ? and subject = ?
+                     """)) {
+            statement.setString(1, principal.issuer());
+            statement.setString(2, principal.subject());
+            try (var result = statement.executeQuery()) {
+                assertTrue(result.next());
+                assertEquals(1, result.getInt(1));
+            }
+        }
+    }
+
+    @Test
+    void provisioningNeverRebindsAnExistingPrincipal() throws Exception {
+        seedOwner("owner-existing", "issuer-existing", "subject-existing", "space-existing", true);
+        var principal = new AuthenticatedPrincipal("issuer-existing", "subject-existing");
+        var service = new PersonalSpaceProvisioningService(
+                new JdbcPersonalSpaceProvisioningRepository(dataSource));
+
+        var provisioned = service.ensureProvisioned(principal);
+
+        assertEquals(scope("owner-existing", "space-existing"), provisioned);
+        assertEquals(provisioned, accessRepository.findAuthorizedScope(principal, Optional.empty()).orElseThrow());
+    }
+
+    @Test
+    void concurrentFirstLoginProvisioningConvergesOnOneDefaultSpace() throws Exception {
+        var principal = new AuthenticatedPrincipal("issuer-concurrent", "subject-concurrent");
+        var service = new PersonalSpaceProvisioningService(
+                new JdbcPersonalSpaceProvisioningRepository(dataSource));
+        try (var executor = Executors.newFixedThreadPool(8)) {
+            var tasks = java.util.stream.IntStream.range(0, 12)
+                    .<Callable<PersonalSpaceScope>>mapToObj(i -> () -> service.ensureProvisioned(principal))
+                    .toList();
+            var scopes = executor.invokeAll(tasks).stream().map(future -> {
+                try { return future.get(); } catch (Exception exception) { throw new RuntimeException(exception); }
+            }).toList();
+            assertEquals(1, scopes.stream().distinct().count());
+            assertEquals(scopes.getFirst(),
+                    accessRepository.findAuthorizedScope(principal, Optional.empty()).orElseThrow());
+        }
+    }
+
+    @Test
+    void inactiveIdentityCannotBeSilentlyProvisionedAgain() throws Exception {
+        seedOwner("owner-inactive", "issuer-inactive", "subject-inactive", "space-inactive", true);
+        try (var connection = dataSource.getConnection(); var statement = connection.createStatement()) {
+            statement.executeUpdate("update kabayan_external_identity set active=false where issuer='issuer-inactive'");
+        }
+        var service = new PersonalSpaceProvisioningService(
+                new JdbcPersonalSpaceProvisioningRepository(dataSource));
+
+        assertThrows(IllegalStateException.class,
+                () -> service.ensureProvisioned(new AuthenticatedPrincipal("issuer-inactive", "subject-inactive")));
+        assertTrue(accessRepository.findAuthorizedScope(
+                new AuthenticatedPrincipal("issuer-inactive", "subject-inactive"), Optional.empty()).isEmpty());
     }
 
     private void seedOwner(String owner, String issuer, String subject, String space, boolean defaultSpace) throws Exception {
